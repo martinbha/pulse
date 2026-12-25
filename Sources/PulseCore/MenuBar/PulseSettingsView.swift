@@ -49,8 +49,15 @@ struct PulseSettingsView: View {
                     }
                     Divider()
                     Toggle("Launch at login", isOn: Binding(get: { LaunchAtLoginPresentation.isOn(login) }, set: { enabled in
-                        do { login = try LaunchAtLoginService.live().setEnabled(enabled); issue = nil }
-                        catch { issue = error.localizedDescription; login = LaunchAtLoginService.live().health }
+                        let service = LaunchAtLoginService.live()
+                        do {
+                            login = try service.setEnabled(enabled)
+                            issue = nil
+                        } catch {
+                            login = service.health
+                            issue = [error.localizedDescription, (error as? LocalizedError)?.recoverySuggestion]
+                                .compactMap { $0 }.joined(separator: " ")
+                        }
                     })).disabled(!LaunchAtLoginPresentation.canChange(login))
                     Text(issue ?? LaunchAtLoginPresentation.guidance(login)).foregroundStyle(.secondary)
                     if login == .requiresApproval {
@@ -126,6 +133,7 @@ struct PulseSettingsView: View {
         .pulseFont(size: 14)
         .task(id: tab) { permission = await runtime.notifications.permission() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            issue = nil
             login = LaunchAtLoginService.live().health
             Task { permission = await runtime.notifications.permission() }
         }

@@ -23,7 +23,6 @@ enum LaunchAtLoginHealth: Equatable, Sendable {
     case notRegistered
     case enabled
     case requiresApproval
-    case notFound
     case unavailable(String)
 }
 
