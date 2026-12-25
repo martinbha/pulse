@@ -25,13 +25,13 @@ import Testing
         #expect(snapshot.failure == nil)
     }
 
-    @Test @MainActor func approvalRequiredIsReportedWithAnActionableRecovery() {
+    @Test @MainActor func pendingApprovalShowsLoginItemsGuidance() {
         let snapshot = LaunchAtLoginServiceFixtures.approvalRequiredAfterRegistration()
 
         #expect(snapshot.health == .requiresApproval)
         #expect(snapshot.registerCount == 1)
-        #expect(snapshot.failure?.message.contains("requires approval") == true)
-        #expect(snapshot.failure?.recovery.contains("Login Items") == true)
+        #expect(snapshot.failure == nil)
+        #expect(LaunchAtLoginPresentation.guidance(.requiresApproval).contains("Login Items"))
     }
 
     @Test @MainActor func bareExecutableDoesNotClaimRegistrationSucceeded() {
@@ -44,13 +44,33 @@ import Testing
         #expect(snapshot.failure?.recovery.contains("packaged Pulse app") == true)
     }
 
-    @Test @MainActor func missingApplicationAndRegistrationErrorsStayActionable() {
-        let missing = LaunchAtLoginServiceFixtures.missingApplicationCannotRegister()
-        let rejected = LaunchAtLoginServiceFixtures.registrationFailure()
+    @Test @MainActor func startupReconcilesOnlyExplicitChoices() throws {
+        let state = LaunchAtLoginServiceState(status: .enabled)
+        defer { state.clearDefaults() }
+        let defaults = state.defaults
+        let service = state.makeService()
+        service.reconcileAtStartup(defaults: defaults)
+        #expect(state.unregisterCount == 0)
 
-        #expect(missing.registerCount == 0)
-        #expect(missing.failure?.message.contains("could not find") == true)
-        #expect(missing.failure?.recovery.contains("Applications folder") == true)
+        state.status = .notFound
+        #expect(service.health == .notRegistered)
+        #expect(LaunchAtLoginPresentation.canChange(service.health))
+        state.registeredStatus = .requiresApproval
+        try service.setEnabled(true, defaults: defaults)
+        service.reconcileAtStartup(defaults: defaults)
+        #expect(state.registerCount == 1)
+
+        state.status = .notFound
+        service.reconcileAtStartup(defaults: defaults)
+        #expect(state.registerCount == 2)
+        try service.setEnabled(false, defaults: defaults)
+        state.status = .enabled
+        service.reconcileAtStartup(defaults: defaults)
+        #expect(state.unregisterCount == 2)
+    }
+
+    @Test @MainActor func registrationErrorsStayActionable() {
+        let rejected = LaunchAtLoginServiceFixtures.registrationFailure()
         #expect(rejected.registerCount == 1)
         #expect(rejected.health == .notRegistered)
         #expect(rejected.failure?.message.contains("could not be added") == true)
@@ -61,8 +81,8 @@ import Testing
         let snapshot = LaunchAtLoginServiceFixtures.registrationFailureRequiringApproval()
 
         #expect(snapshot.health == .requiresApproval)
-        #expect(snapshot.failure?.message.contains("requires approval") == true)
-        #expect(snapshot.failure?.recovery.contains("Login Items") == true)
+        #expect(snapshot.failure == nil)
+        #expect(LaunchAtLoginPresentation.guidance(.requiresApproval).contains("Login Items"))
     }
 
     @Test func presentationReflectsRegistrationAndDevelopmentStates() {

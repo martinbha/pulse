@@ -18,8 +18,15 @@ struct LaunchAtLoginPresentationSnapshot {
 }
 
 @MainActor
-private final class LaunchAtLoginServiceState {
+final class LaunchAtLoginServiceState {
     var status: LaunchAtLoginRegistrationStatus
+    private let suite = UUID().uuidString
+    lazy var defaults = UserDefaults(suiteName: suite)!
+
+    func clearDefaults() {
+        defaults.removePersistentDomain(forName: suite)
+    }
+
     var registerCount = 0
     var unregisterCount = 0
     var registerError: Error?
@@ -104,13 +111,6 @@ enum LaunchAtLoginServiceFixtures {
     }
 
     @MainActor
-    static func missingApplicationCannotRegister() -> LaunchAtLoginMutationSnapshot {
-        let state = LaunchAtLoginServiceState(status: .notFound)
-        let service = state.makeService()
-        return capture(service: service, state: state, enabled: true)
-    }
-
-    @MainActor
     static func registrationFailure() -> LaunchAtLoginMutationSnapshot {
         let state = LaunchAtLoginServiceState(status: .notRegistered)
         state.registerError = SampleLaunchAtLoginError()
@@ -148,7 +148,8 @@ enum LaunchAtLoginServiceFixtures {
         enabled: Bool
     ) -> LaunchAtLoginMutationSnapshot {
         do {
-            let health = try service.setEnabled(enabled)
+            defer { state.clearDefaults() }
+            let health = try service.setEnabled(enabled, defaults: state.defaults)
             return LaunchAtLoginMutationSnapshot(
                 health: health,
                 registerCount: state.registerCount,

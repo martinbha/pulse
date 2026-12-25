@@ -11,6 +11,7 @@ public final class PulseAppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         guard let runtime else { return }
+        LaunchAtLoginService.live().reconcileAtStartup()
         self.statusItemController = StatusItemController(runtime: runtime)
     }
 }
